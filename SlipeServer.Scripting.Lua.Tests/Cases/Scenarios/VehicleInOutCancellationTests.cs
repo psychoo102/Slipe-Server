@@ -2,6 +2,7 @@ using AutoFixture.Xunit2;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using SlipeServer.DropInReplacement.PacketHandlers;
+using SlipeServer.Packets.Definitions.Commands;
 using SlipeServer.Packets.Definitions.Vehicles;
 using SlipeServer.Packets.Enums;
 using SlipeServer.Scripting;
@@ -9,9 +10,12 @@ using SlipeServer.Scripting.Lua.Tests.Tools;
 using SlipeServer.Server;
 using SlipeServer.Server.ElementCollections;
 using SlipeServer.Server.Elements;
+using SlipeServer.Server.Elements.Enums;
 using SlipeServer.Server.Enums;
+using SlipeServer.Server.Services;
 using SlipeServer.Server.Tests.Tools;
 using System.Numerics;
+using System.Text;
 
 namespace SlipeServer.Scripting.Lua.Tests.Cases.Scenarios;
 
@@ -199,6 +203,86 @@ public class VehicleInOutCancellationTests
         handler.HandlePacket(player.Client, RequestOutPacket(player, vehicle));
 
         assertDataProvider.AssertPrints.Should().ContainSingle().Which.Should().Be("event fired");
+        player.VehicleAction.Should().Be(VehicleAction.Exiting);
+    }
+
+    private static void SendCancelledChatMessage(LightTestPlayer player, IMtaServer sut)
+    {
+        var eventRuntime = sut.GetRequiredService<IScriptEventRuntime>();
+        sut.HandlePlayerJoin(player);
+        sut.RunLuaScript("""
+            addEventHandler("onPlayerChat", root, function()
+                cancelEvent()
+            end)
+            """);
+
+        var packet = new CommandPacket();
+        packet.Read(Encoding.ASCII.GetBytes("say hello"));
+        new ScriptingCommandPacketHandler(eventRuntime, sut.GetRequiredService<IChatBox>())
+            .HandlePacket(player.Client, packet);
+
+        eventRuntime.WasEventCancelled().Should().BeTrue();
+    }
+
+    [Theory]
+    [ScriptingAutoDomainData(false)]
+    public void EarlierCancelledEvent_DoesNotPreventEntryAsDriver(
+        LightTestPlayer player,
+        IMtaServer sut)
+    {
+        var vehicle = new Vehicle(411, Vector3.Zero).AssociateWith(sut);
+        player.Position = Vector3.Zero;
+        SendCancelledChatMessage(player, sut);
+
+        CreateHandler(sut).HandlePacket(player.Client, RequestInPacket(player, vehicle));
+
+        player.EnteringVehicle.Should().Be(vehicle);
+    }
+
+    [Theory]
+    [ScriptingAutoDomainData(false)]
+    public void EarlierCancelledEvent_DoesNotPreventEntryAsPassenger(
+        LightTestPlayer player,
+        IMtaServer sut)
+    {
+        var vehicle = new Vehicle(411, Vector3.Zero).AssociateWith(sut);
+        player.Position = Vector3.Zero;
+        SendCancelledChatMessage(player, sut);
+
+        CreateHandler(sut).HandlePacket(player.Client, RequestInPacket(player, vehicle, seat: 1));
+
+        player.EnteringVehicle.Should().Be(vehicle);
+    }
+
+    [Theory]
+    [ScriptingAutoDomainData(false)]
+    public void EarlierCancelledEvent_DoesNotPreventJacking(
+        LightTestPlayer player,
+        IMtaServer sut)
+    {
+        var vehicle = new Vehicle(411, Vector3.Zero).AssociateWith(sut);
+        var driver = new Ped(PedModel.Cj, Vector3.Zero).AssociateWith(sut);
+        vehicle.AddPassenger(0, driver, true);
+        player.Position = Vector3.Zero;
+        SendCancelledChatMessage(player, sut);
+
+        CreateHandler(sut).HandlePacket(player.Client, RequestInPacket(player, vehicle));
+
+        player.VehicleAction.Should().Be(VehicleAction.Jacking);
+    }
+
+    [Theory]
+    [ScriptingAutoDomainData(false)]
+    public void EarlierCancelledEvent_DoesNotPreventExit(
+        LightTestPlayer player,
+        IMtaServer sut)
+    {
+        var vehicle = new Vehicle(411, Vector3.Zero).AssociateWith(sut);
+        player.WarpIntoVehicle(vehicle);
+        SendCancelledChatMessage(player, sut);
+
+        CreateHandler(sut).HandlePacket(player.Client, RequestOutPacket(player, vehicle));
+
         player.VehicleAction.Should().Be(VehicleAction.Exiting);
     }
 }

@@ -84,6 +84,7 @@ public class ScriptingVehicleInOutPacketHandler(
                 } else
                 {
                     // Fire onVehicleStartEnter before confirming so scripts can cancel it
+                    eventRuntime.CancelEvent(false);
                     vehicle.TriggerPedStartedEntering(client.Player, 0, null, packet.Door);
                     if (eventRuntime.WasEventCancelled())
                     {
@@ -115,6 +116,7 @@ public class ScriptingVehicleInOutPacketHandler(
                 if (vehicle.Driver is Ped currentDriver)
                 {
                     // Fire onVehicleStartEnter before confirming so scripts can cancel the jack
+                    eventRuntime.CancelEvent(false);
                     vehicle.TriggerPedStartedEntering(client.Player, 0, currentDriver, packet.Door);
                     if (eventRuntime.WasEventCancelled())
                     {
@@ -165,6 +167,7 @@ public class ScriptingVehicleInOutPacketHandler(
             } else
             {
                 // Fire onVehicleStartEnter before confirming so scripts can cancel it
+                eventRuntime.CancelEvent(false);
                 vehicle.TriggerPedStartedEntering(client.Player, seat.Value, null, packet.Door);
                 if (eventRuntime.WasEventCancelled())
                 {
@@ -216,6 +219,7 @@ public class ScriptingVehicleInOutPacketHandler(
         }
 
         // Fire onVehicleStartExit before confirming so scripts can cancel it
+        eventRuntime.CancelEvent(false);
         vehicle.TriggerPedStartedExiting(client.Player, client.Player.Seat ?? 0, null, packet.Door);
         if (eventRuntime.WasEventCancelled())
         {
